@@ -65,9 +65,9 @@ I tuned both full pipelines inside `StratifiedKFold(n_splits=5, shuffle=True, ra
 - **Logistic Regression (`GridSearchCV` over `C` and `class_weight`):**
   Selected `clf__C = 0.1`, `clf__class_weight = None` (`5-fold CV PR-AUC = 0.7043 ± 0.0222`).
 - **Random Forest (`RandomizedSearchCV`, 24 iterations):**
-  Selected `n_estimators = 200`, `max_depth = 10`, `min_samples_leaf = 2`, `max_features = "sqrt"`, `class_weight = None` (`5-fold CV PR-AUC = 0.7567 ± 0.0190`).
+  Selected `n_estimators = 200`, `max_depth = 10`, `min_samples_leaf = 2`, `max_features = "sqrt"`, `class_weight = None` (`5-fold CV PR-AUC = 0.7567 ± 0.0187`).
 
-While `class_weight="balanced"` slightly raised default `0.50` F1 during CV (`0.6660` vs. `0.6393` for RF), unweighted training produced higher PR-AUC and better-calibrated probabilities, which I then paired with out-of-fold threshold tuning.
+Some class-weighted Random Forest settings increased default-threshold F1, but the unweighted configuration achieved the highest PR-AUC, which was the predefined tuning objective. I therefore retained the unweighted model and paired it with out-of-fold threshold tuning.
 
 ---
 
@@ -77,8 +77,8 @@ I evaluated and compared Logistic Regression and Random Forest across five compl
 
 1. **5-Fold Cross-Validation Mean ± Std:** Checking whether improvements hold consistently across folds (`CV PR-AUC`, `CV ROC-AUC`, `CV F1@0.50`).
 2. **Holdout Test Evaluation Across Three Threshold Policies:** To avoid test-set leakage, I computed **5-fold out-of-fold (OOF)** predicted probabilities on the development set (`cross_val_predict`) and selected two data-driven cutoffs alongside the default `0.50`:
-   - **OOF Best-F1 cutoff:** `0.250` (LR) and `0.350` (RF).
-   - **OOF Precision ≥ 0.70 cutoff:** `0.486` (LR) and `0.441` (RF) — the lowest threshold reaching at least `70%` validation precision to maximize recall under a controlled false-alarm rate.
+   - **OOF Best-F1 cutoff:** `0.250` (LR) and `0.345` (RF).
+   - **OOF Precision ≥ 0.70 cutoff:** `0.486` (LR) and `0.439` (RF) — the lowest threshold reaching at least `70%` validation precision to maximize recall under a controlled false-alarm rate.
 3. **Bootstrap Confidence Intervals (1,000 Test Resamples):** Estimating `95%` confidence intervals for `ROC-AUC`, `PR-AUC`, `F1`, and the paired difference `RF - LR` (`P(RF > LR)`).
 4. **Probability Calibration:** Comparing `Log Loss`, `Brier Score`, and 10-bin reliability diagrams.
 5. **Subgroup Slices & Robustness Stress Tests:**
@@ -97,32 +97,32 @@ I evaluated and compared Logistic Regression and Random Forest across five compl
 | Dummy Baseline (`prior`) | `0.1564 ± 0.0002` | `0.5000 ± 0.0000` | `0.0000 ± 0.0000` |
 | Logistic Regression (untuned `C=1.0` + engineered features) | `0.7016 ± 0.0237` | `0.9167 ± 0.0084` | `0.6371 ± 0.0212` |
 | Logistic Regression (CV-tuned `C=0.1` + engineered features) | `0.7043 ± 0.0222` | `0.9172 ± 0.0083` | `0.6380 ± 0.0211` |
-| **Random Forest (CV-tuned + engineered features)** | **`0.7567 ± 0.0190`** | **`0.9297 ± 0.0067`** | **`0.6393 ± 0.0243`** |
+| **Random Forest (CV-tuned + engineered features)** | **`0.7567 ± 0.0187`** | **`0.9297 ± 0.0067`** | **`0.6406 ± 0.0236`** |
 
 The Dummy baseline confirms why accuracy alone is not an appropriate metric for this imbalanced classification problem. On the held-out test set, it achieves approximately **84.38% accuracy** simply by predicting every session as a non-purchase, but its **precision, recall, and F1-score for the purchase class are all 0.0000**. Its test **ROC-AUC is 0.5000** and **PR-AUC is approximately 0.1562**. The corresponding confusion matrix contains **1,545 true negatives, 0 false positives, 286 false negatives, and 0 true positives**. Both Logistic Regression and Random Forest therefore provide substantial predictive value beyond the no-skill baseline.
 
-Adding engineered session features and tuning lifted Logistic Regression's CV PR-AUC from `0.6933` (raw features) to `0.7043`, while Random Forest added another **`+0.0524` PR-AUC** with lower fold-to-fold variance (`±0.0190` vs. `±0.0222`).
+Adding engineered session features and tuning lifted Logistic Regression's CV PR-AUC from `0.6933` (raw features) to `0.7043`, while Random Forest added another **`+0.0524` PR-AUC** with lower fold-to-fold variance (`±0.0187` vs. `±0.0222`).
 
 ### 4.2 Untouched Holdout Test Set (`n = 1,831`, `286` purchases = `15.62%`)
 
 | Operating Point | Model | Threshold | ROC-AUC | PR-AUC | F1 | Precision | Recall | Accuracy | Log Loss | Brier Score | TP / FP / FN / TN |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | Default (`0.50`) | Logistic Regression | `0.500` | `0.9152` | `0.6875` | `0.6529` | `0.7045` | `0.6084` | `0.8990` | `0.2490` | `0.0744` | `174 / 73 / 112 / 1472` |
-| Default (`0.50`) | **Random Forest** | `0.500` | **`0.9286`** | **`0.7446`** | `0.6628` | **`0.7489`** | `0.5944` | **`0.9055`** | **`0.2342`** | **`0.0700`** | `170 / 57 / 116 / 1488` |
+| Default (`0.50`) | **Random Forest** | `0.500` | **`0.9288`** | **`0.7449`** | `0.6654` | **`0.7500`** | `0.5979` | **`0.9061`** | **`0.2341`** | **`0.0700`** | `171 / 57 / 115 / 1488` |
 | OOF Best-F1 | Logistic Regression | `0.250` | `0.9152` | `0.6875` | `0.6801` | `0.6094` | **`0.7692`** | `0.8869` | `0.2490` | `0.0744` | `220 / 141 / 66 / 1404` |
-| OOF Best-F1 | **Random Forest** | `0.350` | **`0.9286`** | **`0.7446`** | **`0.6892`** | `0.6388` | `0.7483` | `0.8946` | **`0.2342`** | **`0.0700`** | `214 / 121 / 72 / 1424` |
+| OOF Best-F1 | **Random Forest** | `0.345` | **`0.9288`** | **`0.7449`** | **`0.6870`** | `0.6350` | `0.7483` | `0.8935` | **`0.2341`** | **`0.0700`** | `214 / 123 / 72 / 1422` |
 | OOF `Prec >= 0.70` | Logistic Regression | `0.486` | `0.9152` | `0.6875` | `0.6593` | **`0.7008`** | `0.6224` | `0.8995` | `0.2490` | `0.0744` | `178 / 76 / 108 / 1469` |
-| OOF `Prec >= 0.70` | **Random Forest** | `0.441` | **`0.9286`** | **`0.7446`** | **`0.6763`** | `0.6963` | **`0.6573`** | `0.9017` | **`0.2342`** | **`0.0700`** | `188 / 82 / 98 / 1463` |
+| OOF `Prec >= 0.70` | **Random Forest** | `0.439` | **`0.9288`** | **`0.7449`** | **`0.6750`** | `0.6937` | **`0.6573`** | `0.9011` | **`0.2341`** | **`0.0700`** | `188 / 83 / 98 / 1462` |
 
 **1,000-Sample Test Bootstrap Comparison (at OOF Best-F1 thresholds):**
 
 | Metric | LR Mean `[95% CI]` | RF Mean `[95% CI]` | RF − LR `[95% CI]` | `P(RF > LR)` |
 |---|---|---|---|---:|
-| **ROC-AUC** | `0.9149 [0.8969, 0.9308]` | **`0.9283 [0.9127, 0.9432]`** | `+0.0134 [+0.0036, +0.0228]` | **`99.6%`** |
-| **PR-AUC** | `0.6883 [0.6280, 0.7456]` | **`0.7449 [0.6914, 0.7945]`** | `+0.0566 [+0.0239, +0.0885]` | **`99.8%`** |
-| **F1** | `0.6790 [0.6370, 0.7194]` | `0.6888 [0.6453, 0.7315]` | `+0.0098 [-0.0099, +0.0304]` | `81.9%` |
+| **ROC-AUC** | `0.9149 [0.8969, 0.9308]` | **`0.9285 [0.9130, 0.9432]`** | `+0.0137 [+0.0036, +0.0231]` | **`99.6%`** |
+| **PR-AUC** | `0.6883 [0.6280, 0.7456]` | **`0.7452 [0.6907, 0.7946]`** | `+0.0569 [+0.0244, +0.0891]` | **`99.8%`** |
+| **F1** | `0.6790 [0.6370, 0.7194]` | `0.6866 [0.6434, 0.7281]` | `+0.0076 [-0.0118, +0.0273]` | `76.8%` |
 
-Random Forest outperforms Logistic Regression with high statistical confidence on both **PR-AUC (`99.8%` of bootstraps)** and **ROC-AUC (`99.6%` of bootstraps)**, while producing better-calibrated probabilities (`Log Loss 0.2342` vs. `0.2490`; `Brier 0.0700` vs. `0.0744`). At the OOF Best-F1 cutoffs, both models achieve similar F1 (`0.6892` RF vs. `0.6801` LR), with RF generating `20` fewer false positives (`121` vs. `141`) and LR catching `6` more true buyers (`220` vs. `214`). Under the `~70%` precision operating point, Random Forest captures `10` more buyers (`65.7%` vs. `62.2%` recall).
+Random Forest outperforms Logistic Regression with high statistical confidence on both **PR-AUC (`99.8%` of bootstraps)** and **ROC-AUC (`99.6%` of bootstraps)**, while producing better-calibrated probabilities (`Log Loss 0.2341` vs. `0.2490`; `Brier 0.0700` vs. `0.0744`). At the OOF Best-F1 cutoffs, both models achieve similar F1 (`0.6870` RF vs. `0.6801` LR), with RF generating `18` fewer false positives (`123` vs. `141`) and LR catching `6` more true buyers (`220` vs. `214`). Under the `~70%` precision operating point, Random Forest captures `10` more buyers (`65.7%` vs. `62.2%` recall).
 
 ### 4.3 Subgroup Slice Performance (Holdout Test Set)
 
@@ -148,14 +148,14 @@ Subgroup evaluation exposed a clear blind spot: at a single global Best-F1 cutof
 | Experiment | Model | Threshold | ROC-AUC | PR-AUC | F1 | Precision | Recall | Log Loss |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Main Holdout (All features) | Logistic Regression | `0.250` | `0.9152` | `0.6875` | `0.6801` | `0.6094` | `0.7692` | `0.2490` |
-| Main Holdout (All features) | Random Forest | `0.350` | `0.9286` | `0.7446` | `0.6892` | `0.6388` | `0.7483` | `0.2342` |
+| Main Holdout (All features) | Random Forest | `0.345` | `0.9288` | `0.7449` | `0.6870` | `0.6350` | `0.7483` | `0.2341` |
 | Temporal Shift (`Feb–Oct` → `Nov–Dec`) | Logistic Regression | `0.285` | `0.8058` | `0.6466` | `0.6100` | `0.6383` | `0.5840` | `0.4304` |
-| Temporal Shift (`Feb–Oct` → `Nov–Dec`) | Random Forest | `0.310` | `0.8427` | `0.6713` | `0.5968` | `0.6625` | `0.5430` | `0.3990` |
+| Temporal Shift (`Feb–Oct` → `Nov–Dec`) | Random Forest | `0.305` | `0.8427` | `0.6712` | `0.5991` | `0.6605` | `0.5482` | `0.3991` |
 | No `PageValues` Ablation (Holdout) | Logistic Regression | `0.190` | `0.7507` | `0.3306` | `0.4035` | `0.2917` | `0.6538` | `0.3788` |
-| No `PageValues` Ablation (Holdout) | Random Forest | `0.230` | `0.7722` | `0.3820` | `0.4155` | `0.3370` | `0.5420` | `0.3666` |
+| No `PageValues` Ablation (Holdout) | Random Forest | `0.225` | `0.7722` | `0.3821` | `0.4068` | `0.3243` | `0.5455` | `0.3665` |
 
-- **Seasonal Shift:** Training on `Feb–Oct` (`12.6%` positive) and evaluating forward in time on `Nov–Dec` (`20.8%` positive) lowers ROC-AUC by `~0.09–0.11` and degrades Log Loss (`0.2342 → 0.3990` for RF), showing that holiday conversion surges require recalibration rather than relying solely on random-split CV.
-- **Leakage Check:** Removing `PageValues` reduces PR-AUC by roughly half (`0.7446 → 0.3820` for RF; `0.6875 → 0.3306` for LR), confirming that most predictive signal comes from `PageValues`.
+- **Seasonal Shift:** Training on `Feb–Oct` (`12.6%` positive) and evaluating forward in time on `Nov–Dec` (`20.8%` positive) lowers ROC-AUC by `~0.09–0.11` and degrades Log Loss (`0.2341 → 0.3991` for RF), showing that holiday conversion surges require recalibration rather than relying solely on random-split CV.
+- **Leakage Check:** Removing `PageValues` reduces PR-AUC by roughly half (`0.7449 → 0.3821` for RF; `0.6875 → 0.3306` for LR), confirming that most predictive signal comes from `PageValues`.
 
 ---
 
@@ -171,9 +171,9 @@ Subgroup evaluation exposed a clear blind spot: at a single global Best-F1 cutof
 
 ## 6. Conclusions
 
-1. **Random Forest (`models/random_forest_pipeline.joblib`) is the stronger model:** It outperforms Logistic Regression on PR-AUC (`0.7446` vs. `0.6875`, `99.8%` bootstrap certainty), ROC-AUC (`0.9286` vs. `0.9152`), and probability calibration (`Brier 0.0700` vs. `0.0744`) while keeping preprocessing self-contained and leakage-free.
-2. **Threshold selection matters as much as model selection:** Moving from the default `0.50` cutoff to validation-tuned thresholds raises recall substantially (`0.5944 → 0.7483` for RF at `t=0.350`; `0.6084 → 0.7692` for LR at `t=0.250`), or preserves `~70%` precision at `t=0.441` (`65.7%` recall for RF).
-3. **Production caveats:** Live deployment must confirm whether `PageValues` is available before session completion (otherwise behavioral-only performance is `0.3820` PR-AUC) and recalibrate thresholds/probabilities ahead of peak shopping months (`Nov–Dec`).
+1. **Random Forest (`models/random_forest_pipeline.joblib`) is the stronger model:** It outperforms Logistic Regression on PR-AUC (`0.7449` vs. `0.6875`, `99.8%` bootstrap certainty), ROC-AUC (`0.9288` vs. `0.9152`), and probability calibration (`Brier 0.0700` vs. `0.0744`) while keeping preprocessing self-contained and leakage-free.
+2. **Threshold selection matters as much as model selection:** Moving from the default `0.50` cutoff to validation-tuned thresholds raises recall substantially (`0.5979 → 0.7483` for RF at `t=0.345`; `0.6084 → 0.7692` for LR at `t=0.250`), or preserves `~70%` precision at `t=0.439` (`65.7%` recall for RF).
+3. **Production caveats:** Live deployment must confirm whether `PageValues` is available before session completion (otherwise behavioral-only performance is `0.3821` PR-AUC) and recalibrate thresholds/probabilities ahead of peak shopping months (`Nov–Dec`).
 
 
 ---
