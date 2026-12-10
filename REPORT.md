@@ -1,6 +1,6 @@
 # Online Shoppers Purchasing Intention — Modeling & Evaluation Report
 
-**Objective:** Predict whether an online browsing session results in a purchase (`Revenue ∈ {False, True}`), comparing **Logistic Regression** with a classical non-linear classifier (**Random Forest**).
+**Objective:** Predict whether an online browsing session results in a purchase (`Revenue ∈ {False, True}`), comparing a simple **DummyClassifier baseline** with two learned machine-learning models: **Logistic Regression** and **Random Forest**.
 
 **Project Files:**
 - Exploratory analysis & initial splits: [`01_data_preprocessing.ipynb`](01_data_preprocessing.ipynb)
@@ -55,7 +55,11 @@ Each model received preprocessing suited to its assumptions via `ColumnTransform
 - **Random Forest pipeline:** Numeric features passed unscaled (decision trees are invariant to monotonic scaling); the same `OneHotEncoder` for categoricals; passthrough binary flags.
 
 ### 2.3 Model Selection & Hyperparameter Tuning
-To pair Logistic Regression with a simpler, interpretable classical model, I initially compared **Decision Tree**, **Random Forest**, **Gaussian Naive Bayes**, and **KNN** on 5-fold Stratified CV. I chose **Random Forest** because it natively captures non-linear splits (such as `PageValues == 0` vs. `> 0` and interactions with bounce/exit rates and seasonality) without requiring feature scaling.
+To pair Logistic Regression with a simpler, interpretable classical model, I compared three model levels: a simple no-skill **DummyClassifier** baseline, **Logistic Regression** as an interpretable learned classifier, and **Random Forest** as a non-linear ensemble classifier.
+
+The DummyClassifier uses only the training-class prior and ignores the input features. It provides an important reference point for this imbalanced dataset: although predicting only the majority class achieves approximately 84% accuracy, it produces zero recall and zero F1 for purchase sessions.
+
+Logistic Regression was selected as the interpretable learned model, while Random Forest was selected as the non-linear model because it can capture threshold effects and interactions between browsing behaviour, PageValues, bounce/exit rates, session characteristics, and seasonality.
 
 I tuned both full pipelines inside `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` optimizing **PR-AUC (`average_precision`)**:
 - **Logistic Regression (`GridSearchCV` over `C` and `class_weight`):**
@@ -90,9 +94,12 @@ I evaluated and compared Logistic Regression and Random Forest across five compl
 
 | Model | CV PR-AUC (mean ± std) | CV ROC-AUC (mean ± std) | CV F1 @ 0.50 (mean ± std) |
 |---|---:|---:|---:|
+| Dummy Baseline (`prior`) | `0.1564 ± 0.0002` | `0.5000 ± 0.0000` | `0.0000 ± 0.0000` |
 | Logistic Regression (untuned `C=1.0` + engineered features) | `0.7016 ± 0.0237` | `0.9167 ± 0.0084` | `0.6371 ± 0.0212` |
 | Logistic Regression (CV-tuned `C=0.1` + engineered features) | `0.7043 ± 0.0222` | `0.9172 ± 0.0083` | `0.6380 ± 0.0211` |
 | **Random Forest (CV-tuned + engineered features)** | **`0.7567 ± 0.0190`** | **`0.9297 ± 0.0067`** | **`0.6393 ± 0.0243`** |
+
+The Dummy baseline confirms why accuracy alone is not an appropriate metric for this imbalanced classification problem. On the held-out test set, it achieves approximately **84.38% accuracy** simply by predicting every session as a non-purchase, but its **precision, recall, and F1-score for the purchase class are all 0.0000**. Its test **ROC-AUC is 0.5000** and **PR-AUC is approximately 0.1562**. The corresponding confusion matrix contains **1,545 true negatives, 0 false positives, 286 false negatives, and 0 true positives**. Both Logistic Regression and Random Forest therefore provide substantial predictive value beyond the no-skill baseline.
 
 Adding engineered session features and tuning lifted Logistic Regression's CV PR-AUC from `0.6933` (raw features) to `0.7043`, while Random Forest added another **`+0.0524` PR-AUC** with lower fold-to-fold variance (`±0.0190` vs. `±0.0222`).
 
@@ -167,3 +174,18 @@ Subgroup evaluation exposed a clear blind spot: at a single global Best-F1 cutof
 1. **Random Forest (`models/random_forest_pipeline.joblib`) is the stronger model:** It outperforms Logistic Regression on PR-AUC (`0.7446` vs. `0.6875`, `99.8%` bootstrap certainty), ROC-AUC (`0.9286` vs. `0.9152`), and probability calibration (`Brier 0.0700` vs. `0.0744`) while keeping preprocessing self-contained and leakage-free.
 2. **Threshold selection matters as much as model selection:** Moving from the default `0.50` cutoff to validation-tuned thresholds raises recall substantially (`0.5944 → 0.7483` for RF at `t=0.350`; `0.6084 → 0.7692` for LR at `t=0.250`), or preserves `~70%` precision at `t=0.441` (`65.7%` recall for RF).
 3. **Production caveats:** Live deployment must confirm whether `PageValues` is available before session completion (otherwise behavioral-only performance is `0.3820` PR-AUC) and recalibrate thresholds/probabilities ahead of peak shopping months (`Nov–Dec`).
+
+
+---
+
+## 7. References
+
+1. UCI Machine Learning Repository. **Online Shoppers Purchasing Intention Dataset**. Dataset used for the classification task in this project.
+
+2. Pedregosa, F., et al. (2011). **Scikit-learn: Machine Learning in Python**. *Journal of Machine Learning Research*, 12, 2825–2830.
+
+3. Scikit-learn Documentation. **LogisticRegression, RandomForestClassifier, DummyClassifier, GridSearchCV, RandomizedSearchCV, classification metrics, model selection and preprocessing pipelines**.
+
+4. McKinney, W. (2010). **Data Structures for Statistical Computing in Python**. Proceedings of the 9th Python in Science Conference.
+
+5. Harris, C. R., et al. (2020). **Array programming with NumPy**. *Nature*, 585, 357–362.
